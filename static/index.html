@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>音频分轨工具 · Audio Separator</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel2: #1e222b;
+    --border: #2a2f3a; --text: #e6e9ef; --muted: #8b93a3;
+    --accent: #6c8cff; --accent2: #38d3b0; --danger: #ff6b7a; --warn: #ffb454;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+    min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+  }
+  header { width: 100%; max-width: 880px; padding: 28px 16px 8px; }
+  h1 { font-size: 1.5rem; letter-spacing: 1px; }
+  h1 span { color: var(--accent); }
+  .privacy {
+    margin-top: 8px; font-size: .85rem; color: var(--accent2);
+    background: rgba(56,211,176,.08); border: 1px solid rgba(56,211,176,.3);
+    padding: 8px 12px; border-radius: 8px; display: inline-block;
+  }
+  main { width: 100%; max-width: 880px; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+  .card h2 { font-size: 1rem; margin-bottom: 12px; color: var(--text); }
+
+  /* 上传区 */
+  #dropzone {
+    border: 2px dashed var(--border); border-radius: 12px;
+    padding: 40px 16px; text-align: center; cursor: pointer;
+    transition: all .2s; color: var(--muted);
+  }
+  #dropzone.drag { border-color: var(--accent); background: rgba(108,140,255,.08); color: var(--text); }
+  #dropzone b { color: var(--accent); }
+  #fileInput { display: none; }
+  .fileinfo { margin-top: 10px; font-size: .9rem; color: var(--text); }
+
+  /* 选项 */
+  .opts { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  .opts label { cursor: pointer; display: flex; align-items: center; gap: 6px; font-size: .92rem; }
+  .opts label.disabled { opacity: .45; cursor: not-allowed; }
+  .badge { font-size: .7rem; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--border); color: var(--muted); }
+  .badge.free { color: var(--accent2); border-color: rgba(56,211,176,.4); }
+  .badge.need { color: var(--danger); border-color: rgba(255,107,122,.4); }
+  .badge.off { color: var(--warn); border-color: rgba(255,180,84,.4); }
+  button.primary {
+    background: var(--accent); border: none; color: #fff;
+    padding: 10px 22px; border-radius: 8px; font-size: .95rem; cursor: pointer;
+  }
+  button.primary:disabled { opacity: .45; cursor: not-allowed; }
+  button.ghost {
+    background: transparent; border: 1px solid var(--border); color: var(--text);
+    padding: 8px 16px; border-radius: 8px; font-size: .88rem; cursor: pointer;
+  }
+  button.ghost:hover { border-color: var(--accent); }
+  button.ghost.on { border-color: var(--accent2); color: var(--accent2); }
+  button.danger { border-color: rgba(255,107,122,.5); color: var(--danger); }
+  button.small { padding: 4px 10px; font-size: .78rem; }
+  #engineNote { font-size: .8rem; color: var(--muted); margin-top: 10px; line-height: 1.6; }
+
+  /* 状态与进度 */
+  #status { font-size: .9rem; color: var(--muted); min-height: 1.2em; }
+  #status.err { color: var(--danger); }
+  #status.ok { color: var(--accent2); }
+  .spinner {
+    display: inline-block; width: 14px; height: 14px; vertical-align: -2px;
+    border: 2px solid var(--border); border-top-color: var(--accent);
+    border-radius: 50%; animation: spin .8s linear infinite; margin-right: 6px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .bar { height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; margin-top: 10px; }
+  .bar > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .25s; }
+  .meta { display: flex; justify-content: space-between; font-size: .8rem; color: var(--muted); margin-top: 6px; }
+
+  /* 轨道卡片 */
+  .track { display: flex; flex-direction: column; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+  .track:last-child { border-bottom: none; padding-bottom: 0; }
+  .track-head { display: flex; align-items: center; gap: 10px; }
+  .track-name { font-weight: 600; font-size: .95rem; }
+  .track-duration { color: var(--muted); font-size: .8rem; }
+  .track-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  audio { width: 100%; height: 36px; }
+  .vol { display: flex; align-items: center; gap: 8px; font-size: .8rem; color: var(--muted); }
+  .vol input { width: 140px; accent-color: var(--accent); }
+  a.dl { color: var(--accent2); text-decoration: none; font-size: .85rem; border: 1px solid rgba(56,211,176,.4); padding: 4px 10px; border-radius: 6px; }
+  a.dl:hover { background: rgba(56,211,176,.12); }
+  .hidden { display: none; }
+
+  /* 历史任务 */
+  .tasklist { display: flex; flex-direction: column; gap: 8px; }
+  .taskrow { display: flex; align-items: center; gap: 10px; font-size: .85rem; background: var(--panel2); border-radius: 8px; padding: 8px 12px; }
+  .taskrow .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .taskrow .st { font-size: .75rem; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--border); color: var(--muted); }
+  .taskrow .st.done { color: var(--accent2); border-color: rgba(56,211,176,.4); }
+  .taskrow .st.failed { color: var(--danger); border-color: rgba(255,107,122,.4); }
+  .taskrow .st.cancelled { color: var(--warn); border-color: rgba(255,180,84,.4); }
+  .empty { font-size: .85rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎧 音频分轨工具 <span>· Audio Separator</span></h1>
+  <div class="privacy">🔒 本地处理，音频不上传 —— 全部分离计算均在你的电脑上完成</div>
+</header>
+
+<main>
+  <div class="card">
+    <div id="dropzone">
+      <div style="font-size:2rem;">📁</div>
+      拖拽音频文件到此处，或 <b>点击选择文件</b><br>
+      <small>支持 mp3 / wav / flac / m4a / ogg，单文件 ≤ 200MB</small>
+    </div>
+    <input type="file" id="fileInput" accept=".mp3,.wav,.flac,.m4a,.ogg,audio/*">
+    <div class="fileinfo hidden" id="fileinfo"></div>
+  </div>
+
+  <div class="card">
+    <div class="opts">
+      <label><input type="radio" name="mode" value="2stem" checked>
+        快速 2 轨（引擎A） <span class="badge free">免费·快速</span></label>
+      <label><input type="radio" name="mode" value="mdx">
+        高质量 MDX 2 轨 <span class="badge need">需模型</span></label>
+      <label><input type="radio" name="mode" value="4stem">
+        四轨 demucs <span class="badge need">需 demucs</span></label>
+      <label><input type="radio" name="mode" value="ensemble">
+        集成最强（最慢） <span class="badge need">约 2 倍耗时</span></label>
+    </div>
+    <div class="opts" style="margin-top:12px;">
+      <label id="denoiseWrap"><input type="checkbox" id="denoise"> 降噪（人声谱减降噪）</label>
+      <button class="primary" id="btnGo" disabled>开始分离</button>
+      <button class="ghost danger hidden" id="btnCancel">⏹ 取消</button>
+      <button class="ghost" id="btnKaraoke">🎤 卡拉OK：静音人声</button>
+      <a class="dl hidden" id="btnZip" href="#" download>📦 打包下载全部音轨</a>
+    </div>
+    <div id="engineNote"></div>
+  </div>
+
+  <div class="card">
+    <div id="status">等待上传音频…</div>
+    <div class="bar hidden" id="bar"><i id="barFill"></i></div>
+    <div class="meta hidden" id="meta"><span id="metaStage"></span><span id="metaTime"></span></div>
+  </div>
+
+  <div class="card hidden" id="tracksCard">
+    <h2>分离结果</h2>
+    <div id="tracks" style="display:flex;flex-direction:column;gap:16px;"></div>
+  </div>
+
+  <div class="card">
+    <h2>最近任务 <button class="ghost small" id="btnRefresh" style="margin-left:8px;">刷新</button></h2>
+    <div class="tasklist" id="tasklist"><div class="empty">暂无任务</div></div>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const dropzone = $('dropzone'), fileInput = $('fileInput'), fileinfo = $('fileinfo');
+const btnGo = $('btnGo'), btnCancel = $('btnCancel'), btnKaraoke = $('btnKaraoke'), btnZip = $('btnZip');
+const statusEl = $('status'), bar = $('bar'), barFill = $('barFill'), meta = $('meta');
+const metaStage = $('metaStage'), metaTime = $('metaTime');
+const tracksCard = $('tracksCard'), tracksEl = $('tracks'), tasklistEl = $('tasklist');
+
+const NAME_CN = { vocals:'人声', accompaniment:'伴奏', drums:'鼓', bass:'贝斯', other:'其他' };
+const STATUS_CN = { uploaded:'已上传', queued:'排队中', processing:'处理中', done:'完成', failed:'失败', cancelled:'已取消' };
+
+let currentFile = null;
+let taskId = null;
+let pollTimer = null;
+let startedAt = 0;
+let audioEls = {};
+let engines = {};
+
+/* ---------- 状态显示 ---------- */
+function setStatus(text, cls = '', busy = false) {
+  statusEl.className = cls;
+  statusEl.innerHTML = (busy ? '<span class="spinner"></span>' : '') + text;
+}
+function setProgress(ratio, stage) {
+  bar.classList.remove('hidden');
+  meta.classList.remove('hidden');
+  barFill.style.width = Math.max(0, Math.min(100, ratio * 100)).toFixed(1) + '%';
+  metaStage.textContent = stage || '';
+  if (startedAt) {
+    const sec = Math.floor((Date.now() - startedAt) / 1000);
+    metaTime.textContent = sec + ' 秒';
+  }
+}
+function resetProgress() {
+  bar.classList.add('hidden');
+  meta.classList.add('hidden');
+  barFill.style.width = '0%';
+  startedAt = 0;
+}
+
+/* ---------- 引擎可用性 ---------- */
+function applyEngines(data) {
+  engines = data || {};
+  document.querySelectorAll('input[name=mode]').forEach(input => {
+    const info = engines[input.value];
+    const label = input.closest('label');
+    const badge = label.querySelector('.badge');
+    if (info && info.available === false) {
+      input.disabled = true;
+      label.classList.add('disabled');
+      label.title = info.detail || '当前不可用';
+      badge.textContent = '不可用';
+      badge.className = 'badge off';
+    } else {
+      input.disabled = false;
+      label.classList.remove('disabled');
+      label.title = info ? (info.detail || '') : '';
+      if (input.value === '2stem') { badge.textContent = '免费·快速'; badge.className = 'badge free'; }
+      else if (input.value === 'mdx') { badge.textContent = '需模型'; badge.className = 'badge need'; }
+      else if (input.value === '4stem') { badge.textContent = '需 demucs'; badge.className = 'badge need'; }
+      else { badge.textContent = '约 2 倍耗时'; badge.className = 'badge need'; }
+    }
+  });
+  const checked = document.querySelector('input[name=mode]:checked');
+  if (checked && checked.disabled) {
+    const first = document.querySelector('input[name=mode]:not(:disabled)');
+    if (first) first.checked = true;
+  }
+  const notes = [];
+  Object.keys(engines).forEach(k => {
+    const info = engines[k];
+    if (info && info.available === false) notes.push(`<div>⚠️ <b>${k}</b>：${info.detail}</div>`);
+  });
+  $('engineNote').innerHTML = notes.join('');
+  syncDenoiseVisibility();
+}
+
+async function loadHealth() {
+  try {
+    const r = await fetch('/api/health');
+    const h = await r.json();
+    applyEngines(h.engines);
+  } catch (e) {
+    $('engineNote').textContent = '无法读取服务状态：' + e.message;
+  }
+}
+
+/* ---------- 模式联动 ---------- */
+const denoiseWrap = $('denoiseWrap');
+function syncDenoiseVisibility() {
+  const mode = document.querySelector('input[name=mode]:checked');
+  denoiseWrap.classList.toggle('hidden', !mode || mode.value !== '2stem');
+}
+document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', syncDenoiseVisibility));
+
+/* ---------- 选择文件 ---------- */
+dropzone.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', () => fileInput.files[0] && handleFile(fileInput.files[0]));
+['dragenter','dragover'].forEach(ev => dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.add('drag'); }));
+['dragleave','drop'].forEach(ev => dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.remove('drag'); }));
+dropzone.addEventListener('drop', e => e.dataTransfer.files[0] && handleFile(e.dataTransfer.files[0]));
+
+function handleFile(f) {
+  currentFile = f;
+  taskId = null;
+  fileinfo.classList.remove('hidden');
+  fileinfo.textContent = '已选择: ' + f.name + '（' + (f.size/1048576).toFixed(1) + ' MB）';
+  btnGo.disabled = false;
+  btnCancel.classList.add('hidden');
+  btnZip.classList.add('hidden');
+  tracksCard.classList.add('hidden');
+  resetProgress();
+  setStatus('文件就绪，点击「开始分离」');
+}
+
+/* ---------- 上传（带进度） ---------- */
+function uploadFile(file) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/upload');
+    xhr.upload.onprogress = e => {
+      if (e.lengthComputable) setProgress(e.loaded / e.total * 0.05, '上传中（本地传输，不出本机）');
+    };
+    xhr.onload = () => {
+      let data = {};
+      try { data = JSON.parse(xhr.responseText); } catch (err) {}
+      if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+      else reject(new Error(data.detail || `上传失败（HTTP ${xhr.status}）`));
+    };
+    xhr.onerror = () => reject(new Error('上传失败：本地服务无响应'));
+    const fd = new FormData();
+    fd.append('file', file);
+    xhr.send(fd);
+  });
+}
+
+/* ---------- 提交与轮询 ---------- */
+btnGo.addEventListener('click', async () => {
+  if (!currentFile) return;
+  btnGo.disabled = true;
+  tracksCard.classList.add('hidden');
+  btnZip.classList.add('hidden');
+  startedAt = Date.now();
+  try {
+    setStatus('上传中…', '', true);
+    const up = await uploadFile(currentFile);
+    taskId = up.task_id;
+    setProgress(0.05, `已上传 ${up.filename}（${up.duration} 秒）`);
+
+    const mode = document.querySelector('input[name=mode]:checked').value;
+    const denoise = $('denoise').checked;
+    const res = await fetch('/api/separate/' + taskId, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ mode, denoise })
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      throw new Error(d.detail || '提交分离失败');
+    }
+    btnCancel.classList.remove('hidden');
+    setStatus('已提交，正在处理…', '', true);
+    startPolling();
+  } catch (e) {
+    resetProgress();
+    setStatus('❌ ' + e.message, 'err');
+    btnGo.disabled = false;
+  }
+});
+
+function startPolling() {
+  stopPolling();
+  pollTimer = setInterval(poll, 500);
+  poll();
+}
+function stopPolling() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+}
+
+async function poll() {
+  if (!taskId) return;
+  try {
+    const r = await fetch('/api/tasks/' + taskId);
+    if (!r.ok) throw new Error('任务不存在或已被清理');
+    const t = await r.json();
+    if (t.status === 'queued' || t.status === 'processing') {
+      setProgress(t.progress, t.stage || STATUS_CN[t.status] || t.status);
+      setStatus(`分离中：${t.stage || '处理中'}`, '', true);
+      return;
+    }
+    stopPolling();
+    finishTask(t);
+  } catch (e) {
+    stopPolling();
+    setStatus('❌ ' + e.message, 'err');
+    btnGo.disabled = false;
+    btnCancel.classList.add('hidden');
+  }
+}
+
+function finishTask(t) {
+  btnGo.disabled = false;
+  btnCancel.classList.add('hidden');
+  if (t.status === 'done') {
+    setProgress(1, '完成');
+    setStatus('✅ 完成！共 ' + t.tracks.length + ' 轨，可直接播放或下载', 'ok');
+    renderTracks(t.tracks);
+    btnZip.href = '/api/tasks/' + t.task_id + '/zip';
+    btnZip.classList.remove('hidden');
+  } else if (t.status === 'cancelled') {
+    setStatus('⏹ 任务已取消', '');
+  } else {
+    setStatus('❌ 分离失败：' + (t.error || '未知错误'), 'err');
+  }
+  loadTasks();
+}
+
+btnCancel.addEventListener('click', async () => {
+  if (!taskId) return;
+  btnCancel.disabled = true;
+  try {
+    await fetch('/api/tasks/' + taskId + '/cancel', { method:'POST' });
+    setStatus('正在取消…', '', true);
+  } catch (e) {
+    setStatus('❌ 取消失败：' + e.message, 'err');
+  } finally {
+    btnCancel.disabled = false;
+  }
+});
+
+/* ---------- 结果渲染 ---------- */
+function renderTracks(tracks) {
+  tracksEl.innerHTML = '';
+  audioEls = {};
+  tracksCard.classList.remove('hidden');
+  tracks.forEach(t => {
+    const label = NAME_CN[t.name] || t.name;
+    const div = document.createElement('div');
+    div.className = 'track';
+    div.innerHTML = `
+      <div class="track-head">
+        <span class="track-name">${label}</span>
+        <span class="track-duration">${t.duration.toFixed(1)}s</span>
+        <div class="track-actions">
+          <a class="dl" href="${t.url}" download="${t.name}.wav">⬇ 下载 wav</a>
+        </div>
+      </div>
+      <audio controls src="${t.url}"></audio>
+      <div class="vol">音量 <input type="range" min="0" max="1" step="0.01" value="1" data-track="${t.name}"></div>`;
+    tracksEl.appendChild(div);
+    const audio = div.querySelector('audio');
+    const slider = div.querySelector('input[type=range]');
+    audio.volume = 1;
+    slider.addEventListener('input', () => { audio.volume = parseFloat(slider.value); });
+    audioEls[t.name] = { audio, slider };
+  });
+}
+
+/* 简易卡拉OK：静音人声轨、恢复其余轨音量 */
+btnKaraoke.addEventListener('click', () => {
+  const on = btnKaraoke.classList.toggle('on');
+  for (const [name, { audio, slider }] of Object.entries(audioEls)) {
+    const vol = on ? (name === 'vocals' ? 0 : 1) : 1;
+    audio.volume = vol;
+    slider.value = vol;
+  }
+});
+
+/* ---------- 最近任务 ---------- */
+async function loadTasks() {
+  try {
+    const r = await fetch('/api/tasks');
+    const data = await r.json();
+    const tasks = data.tasks || [];
+    if (!tasks.length) { tasklistEl.innerHTML = '<div class="empty">暂无任务</div>'; return; }
+    tasklistEl.innerHTML = '';
+    tasks.forEach(t => {
+      const row = document.createElement('div');
+      row.className = 'taskrow';
+      const st = STATUS_CN[t.status] || t.status;
+      row.innerHTML = `
+        <span class="name" title="${t.filename}">${t.filename}</span>
+        <span class="st ${t.status}">${st}${t.mode ? ' · ' + t.mode : ''}</span>`;
+      if (t.status === 'done') {
+        const view = document.createElement('button');
+        view.className = 'ghost small';
+        view.textContent = '查看';
+        view.addEventListener('click', async () => {
+          const res = await fetch('/api/tasks/' + t.task_id);
+          if (!res.ok) { setStatus('❌ 任务已被清理', 'err'); return; }
+          const full = await res.json();
+          taskId = full.task_id;
+          renderTracks(full.tracks || []);
+          btnZip.href = '/api/tasks/' + full.task_id + '/zip';
+          btnZip.classList.remove('hidden');
+          setStatus('已载入历史任务：' + full.filename, 'ok');
+        });
+        row.appendChild(view);
+      }
+      const del = document.createElement('button');
+      del.className = 'ghost small danger';
+      del.textContent = '删除';
+      del.addEventListener('click', async () => {
+        const res = await fetch('/api/tasks/' + t.task_id, { method:'DELETE' });
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}));
+          setStatus('❌ ' + (d.detail || '删除失败'), 'err');
+          return;
+        }
+        if (taskId === t.task_id) {
+          taskId = null;
+          tracksCard.classList.add('hidden');
+          btnZip.classList.add('hidden');
+          resetProgress();
+          setStatus('任务已删除');
+        }
+        loadTasks();
+      });
+      row.appendChild(del);
+      tasklistEl.appendChild(row);
+    });
+  } catch (e) {
+    tasklistEl.innerHTML = '<div class="empty">读取任务列表失败：' + e.message + '</div>';
+  }
+}
+$('btnRefresh').addEventListener('click', loadTasks);
+
+/* ---------- 启动 ---------- */
+syncDenoiseVisibility();
+loadHealth();
+loadTasks();
+</script>
+</body>
+</html>
