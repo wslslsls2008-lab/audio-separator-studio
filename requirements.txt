@@ -1,0 +1,36 @@
+# 音频分轨工具依赖（Python 3.11）
+# 已验证组合：fastapi 0.139.0 / uvicorn 0.51.0 / librosa 0.11.0 / numpy 2.4.6 /
+#             scipy 1.17.1 / soundfile 0.14.0 / torch 2.11.0+cu128 / demucs 4.1.0 /
+#             audio-separator 0.48.0 / onnxruntime-gpu 1.22.0
+
+# ---- 必需：Web 服务与 2stem 引擎 ----
+fastapi>=0.110
+uvicorn>=0.27
+python-multipart>=0.0.9      # FastAPI 处理 multipart 文件上传必需
+numpy>=1.26
+scipy>=1.11
+librosa>=0.10
+soundfile>=0.12
+imageio-ffmpeg>=0.5          # 提供现代 ffmpeg（PATH 里的可能是 2013 老版本）
+
+# ---- 可选：4stem / ensemble 引擎（demucs）----
+# 未安装时 /api/health 会把 4stem/ensemble 标为不可用，网页上对应选项自动禁用。
+# 安装：pip install demucs
+# demucs>=4.0
+
+# ---- 可选：mdx / ensemble 引擎（MDX-Net）----
+# 未安装或缺模型时 /api/health 会把 mdx/ensemble 标为不可用。
+# 安装：pip install audio-separator
+# audio-separator>=0.44
+
+# ---- 可选：MDX 的推理后端（二选一，不要同时装）----
+# onnxruntime-gpu 需 CUDA 12.x + cuDNN 9；纯 CPU 机器装 onnxruntime 即可。
+# onnxruntime-gpu>=1.22
+# onnxruntime>=1.18
+
+# ---- 可选：pydub（历史遗留，当前代码未使用）----
+# pydub>=0.25
+
+# ---- 测试 ----
+# httpx 是 fastapi.testclient 的运行依赖，跑 tests/test_api.py 需要
+httpx>=0.27

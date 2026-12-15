@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 运行时产物（用户音频与分离结果，绝不入库）
+uploads/
+output/
+
+# 模型权重（约 64MB 的 MDX-Net ONNX，体积大且有许可限制，见 README）
+models/
+
+# 日志
+server_out.log
+server_err.log
+*.log
+
+# 发行包产物
+*_release/
+dist/
+build/
+*.zip
+*.zip.sha256
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
